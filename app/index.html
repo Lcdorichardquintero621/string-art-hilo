@@ -2,9 +2,9 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Retrato con hilo</title>
+<title>String Art</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#2f4b6e">
+<meta name="theme-color" content="#1b1b1b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,7 +14,7 @@
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif;line-height:1.5;padding:16px;max-width:640px;margin:0 auto}
-h1{font-size:1.7rem;margin:.2em 0 .1em;letter-spacing:-.01em}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:6px}.brand h1{flex:1;font-family:Montserrat,"Segoe UI",Arial,sans-serif;font-weight:500;font-size:1.6rem;letter-spacing:.04em;margin:0}.brand img{border-radius:50%;background:#1b1b1b}.ver{width:46px;height:46px;align-self:flex-start}
 p.s{margin:0 0 14px;opacity:.8}
 .board{background:#c9a574;border-radius:50%;padding:4%;width:100%;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 canvas{touch-action:none;width:100%;height:auto;border-radius:50%;display:block;background:#fff}.sq{border-radius:8px!important}.sq canvas{border-radius:0}select,input[type=number]{font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}#info{margin:0;padding-left:18px}#info li{margin:4px 0}
@@ -34,7 +34,11 @@ input[type=file]{display:none}
 <script src="jspdf.umd.min.js"></script>
 </head>
 <body>
-<h1>Retrato con hilo y clavos</h1>
+<header class="brand">
+<img src="emblem.png" alt="" width="84" height="84">
+<h1>STRING ART</h1>
+<svg class="ver" viewBox="0 0 100 100" role="img" aria-label="Versión 1.1"><polygon points="87.7,39.9 88.6,44.5 97.8,45.7 97.8,54.3 88.6,55.5 87.7,60.1 86.2,64.5 93.5,70.2 89.3,77.6 80.7,74.1 77.6,77.6 74.1,80.7 77.6,89.3 70.2,93.5 64.5,86.2 60.1,87.7 55.5,88.6 54.3,97.8 45.7,97.8 44.5,88.6 39.9,87.7 35.5,86.2 29.8,93.5 22.4,89.3 25.9,80.7 22.4,77.6 19.3,74.1 10.7,77.6 6.5,70.2 13.8,64.5 12.3,60.1 11.4,55.5 2.2,54.3 2.2,45.7 11.4,44.5 12.3,39.9 13.8,35.5 6.5,29.8 10.7,22.4 19.3,25.9 22.4,22.4 25.9,19.3 22.4,10.7 29.8,6.5 35.5,13.8 39.9,12.3 44.5,11.4 45.7,2.2 54.3,2.2 55.5,11.4 60.1,12.3 64.5,13.8 70.2,6.5 77.6,10.7 74.1,19.3 77.6,22.4 80.7,25.9 89.3,22.4 93.5,29.8 86.2,35.5" fill="#d9a066"/><circle cx="50" cy="50" r="28" style="fill:var(--bg)"/><text x="50" y="50" text-anchor="middle" dominant-baseline="central" font-family="Montserrat,Arial,sans-serif" font-weight="700" font-size="25" fill="#d9a066">1.1</text></svg>
+</header>
 <p class="s">Sube una foto con un rostro bien contrastado y la app calcula por dónde pasar el hilo.</p>
 
 <div class="board" id="bd"><canvas id="c" width="800" height="800"></canvas></div>

@@ -1,4 +1,6 @@
-# String Art: retrato con hilo y clavos
+<p align="center"><img src="docs/logo.png" alt="String Art 1.1" width="640"></p>
+
+# String Art · versión 1.1
 
 App web instalable (PWA) que convierte una foto en un recorrido de hilo entre clavos (*string art*) y genera la plantilla de clavos para imprimir. Todo se procesa en tu dispositivo: las fotos no se suben a ningún servidor.
 
@@ -60,11 +62,12 @@ app/
   manifest.webmanifest  datos de instalación
   sw.js                 service worker (funciona offline)
   jspdf.umd.min.js      librería PDF (MIT)
-  icon-192.png, icon-512.png
+  emblem.png, icon-192.png, icon-512.png
 .github/workflows/pages.yml
+docs/logo.png           logo del proyecto
 ```
 
-Si cambias archivos de `app/`, sube el número de versión de la caché (`hilo-v1`) en `app/sw.js` para que los dispositivos se actualicen.
+Si cambias archivos de `app/`, sube el número de versión de la caché (`hilo-v2`) en `app/sw.js` para que los dispositivos se actualicen.
 
 ## Ideas pendientes
 
