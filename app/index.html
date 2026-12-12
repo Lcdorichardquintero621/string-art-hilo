@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Retrato con hilo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f4b6e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#efe6d4;--ink:#1d1b18;--card:#fbf7ee;--line:#b9a98a;--acc:#2f4b6e;--accfg:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1a17;--ink:#efe9dc;--card:#26241f;--line:#4a4538;--acc:#8fb1db;--accfg:#10151c}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif;line-height:1.5;padding:16px;max-width:640px;margin:0 auto}
+h1{font-size:1.7rem;margin:.2em 0 .1em;letter-spacing:-.01em}
+p.s{margin:0 0 14px;opacity:.8}
+.board{background:#c9a574;border-radius:50%;padding:4%;width:100%;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+canvas{touch-action:none;width:100%;height:auto;border-radius:50%;display:block;background:#fff}.sq{border-radius:8px!important}.sq canvas{border-radius:0}select,input[type=number]{font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}#info{margin:0;padding-left:18px}#info li{margin:4px 0}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:14px}
+label{display:block;font-size:.95rem;margin-top:10px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.v{float:right;opacity:.7}
+button,.file{font:inherit;background:var(--acc);color:var(--accfg);border:0;border-radius:8px;padding:12px 16px;width:100%;margin-top:10px;cursor:pointer;display:block;text-align:center}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.5}
+input[type=file]{display:none}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+#st{font-size:.9rem;margin-top:6px;opacity:.8}
+#steps{font-family:ui-monospace,Menlo,monospace;font-size:.85rem;max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:8px;margin-top:8px;white-space:pre-wrap;word-break:break-word}
+</style>
+<script src="jspdf.umd.min.js"></script>
+</head>
+<body>
+<h1>Retrato con hilo y clavos</h1>
+<p class="s">Sube una foto con un rostro bien contrastado y la app calcula por dónde pasar el hilo.</p>
+
+<div class="board" id="bd"><canvas id="c" width="800" height="800"></canvas></div>
+
+<div class="panel">
+<label class="file" for="f" style="margin-top:0">Elegir foto</label>
+<input type="file" id="f" accept="image/*">
+<label>Forma<select id="sh"><option value="c">Círculo</option><option value="s">Cuadrado</option><option value="r">Rectángulo (3:4 vertical)</option></select></label>
+<label id="szl">Diámetro del tablero (cm)<input type="number" id="sz" value="50" min="10" max="300"></label>
+<label>Zoom de la foto <span class="v" id="vz">1.0</span><input type="range" id="z" min="1" max="4" step="0.1" value="1"></label>
+<p class="s" style="margin:6px 0 0;font-size:.85rem">Arrastra la foto sobre el tablero para centrarla.</p>
+<label>Clavos <span class="v" id="vn">300</span><input type="range" id="n" min="120" max="360" step="10" value="300"></label>
+<label>Contraste y detalle <span class="v" id="vct">1.8</span><input type="range" id="ct" min="1" max="3" step="0.1" value="1.8"></label>
+<label>Líneas de hilo <span class="v" id="vl">4500</span><input type="range" id="l" min="500" max="7000" step="100" value="4500"></label>
+<label>Intensidad del hilo <span class="v" id="vi">25</span><input type="range" id="i" min="10" max="80" step="5" value="25"></label>
+<label>Optimización (pasadas) <span class="v" id="vop">2</span><input type="range" id="op" min="0" max="4" step="1" value="2"></label>
+<label>Grosor del hilo (mm) <span class="v" id="vth">0.4</span><input type="range" id="th" min="0.1" max="1.5" step="0.1" value="0.4"></label>
+<button id="go" disabled>Generar</button>
+<div class="bar"><i id="b"></i></div>
+<div id="st">Esperando una foto.</div>
+<button id="pdf" class="alt">Descargar plantilla de clavos (PDF)</button>
+<p class="s" style="margin:6px 0 0;font-size:.85rem">La plantilla usa la forma, la medida y los clavos de arriba, a tamaño real en hojas A4. No necesitas subir foto.</p>
+</div>
+
+<div class="panel" id="out" hidden>
+<ul id="info"></ul>
+<button id="dl" class="alt">Guardar imagen</button>
+<button id="cp" class="alt">Copiar pasos (número de clavo)</button>
+<div id="steps"></div>
+</div>
+
+<script>
+(function(){
+var W=800,H=800,R=394,shape='c',M=6;
+var cv=document.getElementById('c'),ctx=cv.getContext('2d');
+var $=function(x){return document.getElementById(x)};
+var img=null,seq=[],run=0;
+function bind(a,b){$(a).oninput=function(){$(b).textContent=$(a).value}}
+bind('n','vn');bind('l','vl');bind('i','vi');bind('ct','vct');bind('op','vop');bind('th','vth');
+$('ct').addEventListener('input',function(){if(img)redraw()});
+function blank(){ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)}
+function setShape(){
+  run++;shape=$('sh').value;W=shape==='r'?600:800;H=800;R=W/2-M;
+  cv.width=W;cv.height=H;
+  $('bd').className='board'+(shape==='c'?'':' sq');
+  $('szl').firstChild.nodeValue=shape==='c'?'Diámetro del tablero (cm)':shape==='s'?'Lado del tablero (cm)':'Ancho del tablero (cm)';
+  $('out').hidden=true;$('go').disabled=!img;
+  blank();if(img)preview();
+}
+$('sh').onchange=setShape;setShape();
+$('f').onchange=function(e){
+  var fl=e.target.files[0];if(!fl)return;
+  var im=new Image();
+  im.onload=function(){img=im;zoom=1;cx=cy=.5;$('z').value=1;$('vz').textContent='1.0';$('go').disabled=false;preview();$('st').textContent='Foto lista. Toca Generar.'};
+  im.src=URL.createObjectURL(fl);
+};
+var zoom=1,cx=.5,cy=.5,drag=null;
+function crop(){
+  var cw=Math.min(img.width,img.height*W/H)/zoom,ch=cw*H/W;
+  var sx=Math.max(0,Math.min(img.width-cw,cx*img.width-cw/2)),sy=Math.max(0,Math.min(img.height-ch,cy*img.height-ch/2));
+  cx=(sx+cw/2)/img.width;cy=(sy+ch/2)/img.height;
+  return [sx,sy,cw,ch];
+}
+function redraw(){run++;$('out').hidden=true;$('go').disabled=false;$('b').style.width=0;preview()}
+$('z').oninput=function(){zoom=+$('z').value;$('vz').textContent=zoom.toFixed(1);if(img)redraw()};
+cv.onpointerdown=function(e){if(!img)return;drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=function(e){
+  if(!drag||!img)return;
+  var r=cv.getBoundingClientRect(),c=crop(),k=c[2]/r.width;
+  cx-=(e.clientX-drag.x)*k/img.width;cy-=(e.clientY-drag.y)*k/img.height;
+  drag={x:e.clientX,y:e.clientY};redraw();
+};
+cv.onpointerup=cv.onpointercancel=function(){drag=null};
+function gray(){
+  var t=document.createElement('canvas');t.width=W;t.height=H;
+  var g=t.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  var c=crop();
+  g.drawImage(img,c[0],c[1],c[2],c[3],0,0,W,H);
+  var d=g.getImageData(0,0,W,H).data,a=new Float32Array(W*H),mx=1,sm=0,cn=0;
+  for(var p=0;p<W*H;p++){
+    var x=p%W,y=(p/W)|0;
+    if(shape==='c'){var u=x-W/2,v=y-H/2;if(u*u+v*v>R*R)continue}
+    else if(x<M||y<M||x>W-M||y>H-M)continue;
+    var val=255-(0.3*d[p*4]+0.59*d[p*4+1]+0.11*d[p*4+2]);
+    a[p]=val;if(val>mx)mx=val;sm+=val;cn++;
+  }
+  for(var q=0;q<a.length;q++)a[q]=a[q]/mx*255;
+  var ct=+$('ct').value,mean=sm/cn/mx*255,bl=box(a,10),amt=(ct-1)*.7;
+  for(var q2=0;q2<a.length;q2++){
+    if(!a[q2])continue;
+    var v2=a[q2]+amt*(a[q2]-bl[q2]);
+    v2=(v2-mean)*ct+mean;
+    a[q2]=v2<0?0:v2>255?255:v2;
+  }
+  return a;
+}
+function box(s,r){
+  var t=new Float32Array(W*H),o=new Float32Array(W*H),x,y,acc,n=2*r+1;
+  for(y=0;y<H;y++){acc=0;for(x=-r;x<=r;x++)acc+=s[y*W+Math.min(W-1,Math.max(0,x))];
+    for(x=0;x<W;x++){t[y*W+x]=acc/n;acc+=s[y*W+Math.min(W-1,x+r+1)]-s[y*W+Math.max(0,x-r)]}}
+  for(x=0;x<W;x++){acc=0;for(y=-r;y<=r;y++)acc+=t[Math.min(H-1,Math.max(0,y))*W+x];
+    for(y=0;y<H;y++){o[y*W+x]=acc/n;acc+=t[Math.min(H-1,y+r+1)*W+x]-t[Math.max(0,y-r)*W+x]}}
+  return o;
+}
+function preview(){
+  var a=gray(),id=ctx.createImageData(W,H);
+  for(var p=0;p<W*H;p++){var v=255-a[p];id.data[p*4]=id.data[p*4+1]=id.data[p*4+2]=v;id.data[p*4+3]=255}
+  ctx.putImageData(id,0,0);
+}
+function line(x0,y0,x1,y1,fn){
+  var dx=x1-x0,dy=y1-y0,n=Math.max(Math.abs(dx),Math.abs(dy))|0||1;
+  for(var k=0;k<=n;k++)fn(Math.round(x0+dx*k/n),Math.round(y0+dy*k/n));
+}
+function nails(N){
+  var nx=[],ny=[],k,t;
+  if(shape==='c'){
+    for(k=0;k<N;k++){t=2*Math.PI*k/N;nx.push(Math.round(W/2+R*Math.cos(t)));ny.push(Math.round(H/2+R*Math.sin(t)))}
+  }else{
+    var w=W-2*M,h=H-2*M,P=2*(w+h);
+    for(k=0;k<N;k++){
+      t=P*k/N;var x,y;
+      if(t<w){x=t;y=0}else if(t<w+h){x=w;y=t-w}else if(t<2*w+h){x=w-(t-w-h);y=h}else{x=0;y=h-(t-2*w-h)}
+      nx.push(Math.min(W-1,Math.round(M+x)));ny.push(Math.min(H-1,Math.round(M+y)));
+    }
+  }
+  return [nx,ny];
+}
+$('go').onclick=function(){
+  if(!img)return;
+  var id=++run,N=+$('n').value,L=+$('l').value,I=+$('i').value;
+  var a=gray(),np=nails(N),nx=np[0],ny=np[1],cache={},cc=0,tgt=a.slice();
+  function pix(i,j){
+    var key=i<j?i*N+j:j*N+i;
+    if(cache[key])return cache[key];
+    if(++cc>25000){cache={};cc=0}
+    var arr=[];line(nx[i],ny[i],nx[j],ny[j],function(x,y){arr.push(y*W+x)});
+    return cache[key]=arr;
+  }
+  blank();ctx.strokeStyle='rgba(0,0,0,'+(I/255*1.6)+')';ctx.lineWidth=1;
+  seq=[0];var cur=0,done=0,px=0;
+  $('go').disabled=true;$('out').hidden=true;
+  function step(){
+    if(id!==run)return;
+    var t0=performance.now();
+    while(done<L&&performance.now()-t0<30){
+      var best=-1,bs=-1;
+      for(var j=0;j<N;j++){
+        var dd=Math.abs(j-cur);if(dd>N/2)dd=N-dd;
+        if(dd<N/20)continue;
+        var pr=pix(cur,j),s=0;
+        for(var k=0;k<pr.length;k++)s+=a[pr[k]];
+        s/=pr.length;
+        if(s>bs){bs=s;best=j}
+      }
+      if(best<0)break;
+      var pr2=pix(cur,best);
+      for(var k2=0;k2<pr2.length;k2++){var v=a[pr2[k2]]-I;a[pr2[k2]]=v<0?0:v}
+      ctx.beginPath();ctx.moveTo(nx[cur]+.5,ny[cur]+.5);ctx.lineTo(nx[best]+.5,ny[best]+.5);ctx.stroke();
+      px+=Math.hypot(nx[best]-nx[cur],ny[best]-ny[cur]);
+      seq.push(best);cur=best;done++;
+    }
+    $('b').style.width=(done/L*100)+'%';
+    $('st').textContent='Calculando… '+done+' de '+L;
+    if(done<L)requestAnimationFrame(step);else opt();
+  }
+  function gain(list,d){var g=0,k,v,t0,e0,e1;for(k=0;k<list.length;k++){var p=list[k];v=d[p];t0=tgt[p];e0=(v>255?255:v)-t0;v+=I;e1=(v>255?255:v)-t0;g+=e1*e1-e0*e0}return g}
+  function opt(){
+    var P=+$('op').value;
+    if(!P){finish();return}
+    var d=new Float32Array(W*H),i,k;
+    for(i=0;i<seq.length-1;i++){var pl=pix(seq[i],seq[i+1]);for(k=0;k<pl.length;k++)d[pl[k]]+=I}
+    var pass=0,pos=1,total=seq.length-2,minGap=N/20;
+    function ok(x,y){var q=Math.abs(x-y);if(q>N/2)q=N-q;return q>=minGap}
+    function work(){
+      if(id!==run)return;
+      var t0=performance.now();
+      while(pos<=total&&performance.now()-t0<30){
+        var A=seq[pos-1],B=seq[pos],C=seq[pos+1],p1=pix(A,B),p2=pix(B,C);
+        for(k=0;k<p1.length;k++)d[p1[k]]-=I;
+        for(k=0;k<p2.length;k++)d[p2[k]]-=I;
+        var best=B,bg=gain(p1,d)+gain(p2,d),tries=24;
+        while(tries--){
+          var X=(Math.random()*N)|0;
+          if(X===A||X===B||X===C||!ok(A,X)||!ok(X,C))continue;
+          var g=gain(pix(A,X),d)+gain(pix(X,C),d);
+          if(g<bg){bg=g;best=X}
+        }
+        var f1=pix(A,best),f2=pix(best,C);
+        for(k=0;k<f1.length;k++)d[f1[k]]+=I;
+        for(k=0;k<f2.length;k++)d[f2[k]]+=I;
+        seq[pos]=best;pos++;
+      }
+      $('b').style.width=((pass+pos/total)/P*100)+'%';
+      $('st').textContent='Optimizando… pasada '+(pass+1)+' de '+P;
+      if(pos>total){pass++;pos=1}
+      if(pass<P)requestAnimationFrame(work);else finish();
+    }
+    requestAnimationFrame(work);
+  }
+  function finish(){
+    ctx.fillStyle='#2b2b2b';
+    for(var k=0;k<N;k++){ctx.beginPath();ctx.arc(nx[k],ny[k],2.5,0,7);ctx.fill()}
+    var cm=+$('sz').value||50,f,perim,dims,f1=function(x){return (Math.round(x*10)/10).toString().replace('.',',')};
+    if(shape==='c'){f=cm/(2*R);perim=Math.PI*cm;dims='Diámetro: '+f1(cm)+' cm (los clavos van sobre el borde de ese círculo)'}
+    else if(shape==='s'){f=cm/(W-2*M);perim=4*cm;dims='Cuadrado de '+f1(cm)+' × '+f1(cm)+' cm (clavos sobre el borde)'}
+    else{f=cm/(W-2*M);var hh=cm*(H-2*M)/(W-2*M);perim=2*(cm+hh);dims='Rectángulo de '+f1(cm)+' × '+f1(hh)+' cm (clavos sobre el borde)'}
+    var sp=perim/N;px=0;
+    blank();
+    var raw=(+$('th').value)/(f*10),lw=Math.max(.6,raw);
+    ctx.lineWidth=lw;ctx.strokeStyle='rgba(0,0,0,'+Math.min(1,I/255*1.6*Math.min(1,raw/.6))+')';
+    for(var i2=0;i2+1<seq.length;i2++){var u=seq[i2],w=seq[i2+1];ctx.beginPath();ctx.moveTo(nx[u]+.5,ny[u]+.5);ctx.lineTo(nx[w]+.5,ny[w]+.5);ctx.stroke();px+=Math.hypot(nx[w]-nx[u],ny[w]-ny[u])}
+    ctx.fillStyle='#2b2b2b';for(var k3=0;k3<N;k3++){ctx.beginPath();ctx.arc(nx[k3],ny[k3],2.5,0,7);ctx.fill()}
+    $('info').innerHTML='<li>'+dims+'</li><li>Distancia entre clavos: <b>'+f1(sp*10)+' mm</b> ('+f1(sp)+' cm), de centro a centro</li><li>Clavos: '+N+' · Pasos de hilo: '+L+'</li><li>Hilo necesario: unos '+f1(px*f/100*1.05)+' m</li>'+(sp<0.5?'<li>Los clavos quedan muy juntos; usa menos clavos o un tablero más grande.</li>':'');
+    $('st').textContent='Listo: '+seq.length+' puntos de paso.';
+    $('steps').textContent=seq.join(' → ');
+    $('out').hidden=false;$('go').disabled=false;
+  }
+  requestAnimationFrame(step);
+};
+function buildPDF(sh,size,N){
+  var J=window.jspdf.jsPDF,doc=new J({unit:'mm',format:'a4'});
+  var w=size*10,h=sh==='r'?w*4/3:w,pts=[],k,t,fm=function(x){return (Math.round(x*10)/10).toString().replace('.',',')};
+  if(sh==='c'){var Rr=w/2;for(k=0;k<N;k++){t=2*Math.PI*k/N;pts.push([Rr+Rr*Math.cos(t),Rr+Rr*Math.sin(t),Math.cos(t),Math.sin(t)])}}
+  else{var P=2*(w+h);for(k=0;k<N;k++){t=P*k/N;var x,y,ux,uy;
+    if(t<w){x=t;y=0;ux=0;uy=-1}else if(t<w+h){x=w;y=t-w;ux=1;uy=0}else if(t<2*w+h){x=w-(t-w-h);y=h;ux=0;uy=1}else{x=0;y=h-(t-2*w-h);ux=-1;uy=0}
+    pts.push([x,y,ux,uy])}}
+  var pad=8,TW=w+2*pad,TH=h+2*pad,cw=190,ch=277,cols=Math.ceil(TW/cw),rows=Math.ceil(TH/ch);
+  var nm={c:'Círculo',s:'Cuadrado',r:'Rectángulo'}[sh];
+  var dims=sh==='c'?fm(size)+' cm de diámetro':sh==='s'?fm(size)+' x '+fm(size)+' cm':fm(size)+' x '+fm(h/10)+' cm';
+  var sp=(sh==='c'?Math.PI*w:2*(w+h))/N;
+  doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('Plantilla de clavos: '+nm,15,20);
+  doc.setFont('helvetica','normal');doc.setFontSize(10.5);
+  var inf=['Medida: '+dims,'Clavos: '+N+' (numerados 0 a '+(N-1)+', en sentido horario)','Distancia entre clavos: '+fm(sp)+' mm (centro a centro)','Hojas: '+cols+' columnas x '+rows+' filas = '+(cols*rows)+' hojas A4','Imprime al 100% (sin ajustar a la página). Mide la regla para comprobarlo.'];
+  for(k=0;k<inf.length;k++)doc.text(inf[k],15,29+6*k);
+  doc.setLineWidth(.3);doc.line(15,62,115,62);
+  for(k=0;k<=10;k++)doc.line(15+k*10,62,15+k*10,k%5?60.5:59);
+  doc.text('Regla: 100 mm',15,67);doc.setFontSize(9);
+  var stp=['1. Imprime todas las hojas al 100%.','2. Cada hoja repite unos milímetros del borde vecino: alinea esos clavos para unirlas.','3. Recorta por la línea punteada y pega con cinta según el esquema (columna, fila).','4. Pega la plantilla en el tablero y clava un clavo en cada punto. Empieza por el 0.'];
+  for(k=0;k<stp.length;k++)doc.text(stp[k],15,76+5.5*k);
+  var s=Math.min(170/TW,150/TH),gx=20,gy=102;
+  doc.setDrawColor(150);doc.setFontSize(9);doc.setTextColor(100);
+  for(var r=0;r<rows;r++)for(var q=0;q<cols;q++){
+    var wq=Math.min(cw,TW-q*cw)*s,hq=Math.min(ch,TH-r*ch)*s;
+    doc.rect(gx+q*cw*s,gy+r*ch*s,wq,hq);
+    doc.text((q+1)+','+(r+1),gx+q*cw*s+wq/2,gy+r*ch*s+hq/2,{align:'center'});
+  }
+  doc.setFillColor(0);doc.setDrawColor(0);doc.setTextColor(0);
+  for(k=0;k<N;k++)doc.circle(gx+(pts[k][0]+pad)*s,gy+(pts[k][1]+pad)*s,.3,'F');
+  for(r=0;r<rows;r++)for(q=0;q<cols;q++){
+    doc.addPage();
+    var ox=10,oy=10,bx=q*cw,by=r*ch;
+    for(k=0;k<N;k++){
+      var X=ox+pts[k][0]+pad-bx,Y=oy+pts[k][1]+pad-by;
+      if(X<ox-4||X>ox+cw+4||Y<oy-4||Y>oy+ch+4)continue;
+      var big=k%10===0;
+      doc.circle(X,Y,big?1.1:.6,'F');
+      doc.setFont('helvetica',big?'bold':'normal');doc.setFontSize(big?5.5:3.6);
+      var d=big?3.4:2.6,ax=pts[k][2],tx=X+ax*d,ty=Y+pts[k][3]*d+(big?.7:.45);
+      doc.text(String(k),tx,ty,{align:Math.abs(ax)<.5?'center':ax>0?'left':'right'});
+    }
+    doc.setLineDashPattern([1.5,1.5],0);doc.setLineWidth(.3);doc.rect(ox,oy,cw,ch);doc.setLineDashPattern([],0);
+    doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(80);
+    doc.text(nm+' '+dims+' - '+N+' clavos - Hoja columna '+(q+1)+', fila '+(r+1)+' de '+cols+'x'+rows,ox,oy+ch+5);
+    doc.setTextColor(0);
+  }
+  return doc;
+}
+$('pdf').onclick=async function(){
+  var sh=$('sh').value,size=+$('sz').value||50,N=+$('n').value;
+  if(!window.jspdf){$('st').textContent='No cargó la librería de PDF. Revisa tu conexión y recarga.';return}
+  $('st').textContent='Creando PDF…';
+  await new Promise(function(r){setTimeout(r,30)});
+  var blob,nm='plantilla_'+({c:'circulo',s:'cuadrado',r:'rectangulo'}[sh])+'_'+size+'cm_'+N+'clavos.pdf';
+  try{blob=buildPDF(sh,size,N).output('blob')}catch(e){$('st').textContent='No se pudo crear el PDF.';return}
+  var dl=null;try{dl=window.claude&&await window.claude.use('downloads')}catch(e){}
+  if(dl){
+    try{await dl.save({filename:nm,data:blob});$('st').textContent='PDF listo: '+nm;return}
+    catch(e){if(e&&e.code==='declined'){$('st').textContent='Descarga cancelada.';return}}
+  }
+  var u=URL.createObjectURL(blob),an=document.createElement('a');
+  an.href=u;an.download=nm;document.body.appendChild(an);an.click();an.remove();
+  setTimeout(function(){URL.revokeObjectURL(u)},10000);
+  $('st').textContent='PDF listo: '+nm;
+};
+$('dl').onclick=function(){
+  var an=document.createElement('a');
+  an.href=cv.toDataURL('image/png');an.download='retrato_hilo.png';
+  document.body.appendChild(an);an.click();an.remove();
+  $('st').textContent='Imagen guardada.';
+};
+$('cp').onclick=function(){
+  try{navigator.clipboard.writeText(seq.join(',')).then(function(){$('st').textContent='Pasos copiados.'},function(){$('st').textContent='No se pudo copiar; selecciona el texto.'})}
+  catch(e){$('st').textContent='No se pudo copiar; selecciona el texto.'}
+};
+})();
+</script>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script>
+</body>
+</html>
